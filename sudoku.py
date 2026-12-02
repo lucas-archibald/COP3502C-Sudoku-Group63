@@ -1,35 +1,40 @@
-class Cell:
-    def __init__(self, value, row, col, screen):
+import pygame
 
-        """
-        Constructor for the Cell class
-        """
+class Cell:
+    def __init__(self, value, row, col, screen, *, width=None, height=None):
+        self.value = value
+        self.row = row
+        self.col = col
+        self.screen = screen
+        self.sketched_value = 0
+        self.selected = False
+        self.is_given = value != 0
+        self.width = screen.get_width() / 9 if width is None else width
+        self.height = self.width if height is None else height
+        self.value_font = pygame.font.Font(None, max(1, int(self.height * 0.65)))
+        self.sketch_font = pygame.font.Font(None, max(1, int(self.height * 0.35)))
 
     def set_cell_value(self, value):
-
-	    """
-
-	    Setter for this cell’s value
-
-	    """
+        self.value = value
 
     def set_sketched_value(self, value):
-
-	    """
-
-	    Setter for this cell’s sketched value
-	    """
+        self.sketched_value = value
 
     def draw(self):
-	    """
-	    
-	    Draws this cell, along with the value inside it.
-	    If this cell has a nonzero value, that value is displayed.
-	    Otherwise, no value is displayed in the cell.
-	    The cell is outlined red if it is currently selected.
-
-
-	    """
+        left = round(self.col * self.width)
+        top = round(self.row * self.height)
+        right = round((self.col + 1) * self.width)
+        bottom = round((self.row + 1) * self.height)
+        cell_rect = pygame.Rect(left, top, right - left, bottom - top)
+        if self.value != 0:
+            number = self.value_font.render(str(self.value), True, (0, 0, 0))
+            self.screen.blit(number, number.get_rect(center=cell_rect.center))
+        if self.sketched_value != 0:
+            sketch = self.sketch_font.render(str(self.sketched_value), True, (75, 75, 75))
+            padding = max(1, int(self.height * 0.08))
+            self.screen.blit(sketch, (left + padding, top + padding))
+        if self.selected:
+            pygame.draw.rect(self.screen, (255, 0, 0), cell_rect, 2)
 
 
 class Board:
