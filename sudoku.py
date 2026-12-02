@@ -33,89 +33,120 @@ class Cell:
 
 
 class Board:
+    """Represents an entire Sudoku board (81 Cell objects)."""
+
     def __init__(self, width, height, screen, difficulty):
+        self.width = width
+        self.height = height
+        self.screen = screen
+        self.difficulty = difficulty
 
-        """
-        Constructor for the Board class.
-        screen is a window from PyGame.
-        difficulty is a variable to
-        indicate if the user chose easy medium, or hard.
-        """
+        removed = DIFFICULTY_TO_REMOVED[difficulty]
+        self.board = generate_sudoku(9, removed)  # 2D list of ints
+        self.original_board = copy.deepcopy(self.board)  # for reset
 
+        # Grid is square; leftover vertical space is for the buttons
+        self.cell_size = width // 9
+        self.grid_size = self.cell_size * 9
+
+        self.cells = [
+            [Cell(self.board[r][c], r, c, screen, self.cell_size) for c in range(9)]
+            for r in range(9)
+        ]
+        self.selected_cell = None
+
+    # ---------- drawing ----------
     def draw(self):
-        """
-        Draws an outline of the Sudoku grid, with bold lines to delineate the 3x3 boxes.
-        Draws every cell on this board.
-        """
+        # Cells (values, sketches, selection outline)
+        for row in self.cells:
+            for cell in row:
+                cell.draw()
 
+        # Grid lines: bold every 3rd line to outline the 3x3 boxes
+        for i in range(10):
+            thickness = 4 if i % 3 == 0 else 1
+            pos = i * self.cell_size
+            pygame.draw.line(self.screen, (0, 0, 0), (0, pos), (self.grid_size, pos), thickness)
+            pygame.draw.line(self.screen, (0, 0, 0), (pos, 0), (pos, self.grid_size), thickness)
+
+    # ---------- selection / input ----------
     def select(self, row, col):
-        """
-        Marks the cell at(row, col) in the board as the current selected cell.
-        Once a cell has been selected, the user can edit its value or sketched value.
+        if self.selected_cell is not None:
+            self.selected_cell.selected = False
+        self.selected_cell = self.cells[row][col]
+        self.selected_cell.selected = True
 
-        """
+    def move_selection(self, d_row, d_col):
+        """Helper for arrow keys. Starts at (0, 0) if nothing is selected."""
+        if self.selected_cell is None:
+            self.select(0, 0)
+            return
+        row = max(0, min(8, self.selected_cell.row + d_row))
+        col = max(0, min(8, self.selected_cell.col + d_col))
+        self.select(row, col)
 
     def click(self, x, y):
-        """
-        If a tuple of (x, y) coordinates is within the displayed board,
-        this function returns a tuple of the (row, col) of the cell which was clicked.
-        Otherwise, this function return None.
-        """
+        """Return (row, col) if (x, y) is on the grid, otherwise None."""
+        if 0 <= x < self.grid_size and 0 <= y < self.grid_size:
+            return (y // self.cell_size, x // self.cell_size)
+        return None
 
     def clear(self):
-        """
-
-        Clears the value cell.
-        Note that the user can only remove the cell values and sketched values that are filled by themselves
-
-        """
+        """Clear value and sketch of the selected cell (user-filled cells only)."""
+        cell = self.selected_cell
+        if cell is not None and cell.editable:
+            cell.set_cell_value(0)
+            cell.set_sketched_value(0)
 
     def sketch(self, value):
-        """
-
-        Sets the sketched value of the current selected cell equal to the user entered value.
-        It will be displayed at the top left corner of the cell using the draw() function.
-
-        """
+        cell = self.selected_cell
+        if cell is not None and cell.editable and cell.value == 0:
+            cell.set_sketched_value(value)
 
     def place_number(self, value):
-        """
-        Sets the value of the current selected cell equal to the user entered value.
-        Called when the user presses the Enter key.
-        """
+        cell = self.selected_cell
+        if cell is not None and cell.editable:
+            cell.set_cell_value(value)
+            cell.set_sketched_value(0)
 
+    # ---------- state ----------
     def reset_to_original(self):
-        """
-
-        Resets all cells in the board to their original values.
-        (0 if cleared, otherwise the corresponding digit).
-
-        """
+        for r in range(9):
+            for c in range(9):
+                self.cells[r][c].set_cell_value(self.original_board[r][c])
+                self.cells[r][c].set_sketched_value(0)
+        self.update_board()
 
     def is_full(self):
-        """
-        
-        Returns a Boolean value indicating whether the board is full or not.
-
-        """
+        return all(cell.value != 0 for row in self.cells for cell in row)
 
     def update_board(self):
-        """
-
-        Updates the underlying 2D board with the values in all cells.
-
-        """
+        for r in range(9):
+            for c in range(9):
+                self.board[r][c] = self.cells[r][c].value
 
     def find_empty(self):
-        """
-
-        Finds an empty cell and returns its row and col as a tuple (x, y).
-
-        """
+        """Return (row, col) of the first empty cell, or None if full."""
+        for r in range(9):
+            for c in range(9):
+                if self.cells[r][c].value == 0:
+                    return (r, c)
+        return None
 
     def check_board(self):
-        """
+        """True if every row, column, and 3x3 box contains 1-9 exactly once."""
+        self.update_board()
+        digits = set(range(1, 10))
 
-        Check whether the Sudoku board is solved correctly.
+        for i in range(9):
+            if set(self.board[i]) != digits:  # row i
+                return False
+            if {self.board[r][i] for r in range(9)} != digits:  # column i
+                return False
 
-        """
+        for br in range(0, 9, 3):
+            for bc in range(0, 9, 3):
+                box = {self.board[br + r][bc + c] for r in range(3) for c in range(3)}
+                if box != digits:
+                    return False
+        return True
